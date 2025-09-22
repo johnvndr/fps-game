@@ -1,0 +1,18 @@
+{
+  "aws": {
+    "region": "us-east-1",
+    "table_name": "fps-game-data"
+  },
+  "tables": {
+    "ttl_days": 90,
+    "batch_size": 25,
+    "max_retries": 3
+  },
+  "logging": {
+    "level": "info"
+  },
+  "cache": {
+    "player_cache_ttl_seconds": 300,
+    "stats_cache_ttl_seconds": 60
+  }
+}

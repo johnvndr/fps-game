@@ -1,0 +1,27 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 7777,
+    "tick_rate": 60
+  },
+  "movement": {
+    "walk_speed": 4.5,
+    "sprint_speed": 6.8,
+    "crouch_speed": 2.2,
+    "prone_speed": 1.1,
+    "jump_velocity": 8.0,
+    "gravity": 9.81,
+    "sprint_duration_ms": 5000,
+    "crouch_duration_ms": 0,
+    "prone_duration_ms": 1000,
+    "jump_cooldown_ms": 500
+  },
+  "network": {
+    "max_packet_size": 1400,
+    "lag_compensation_ms": 1000,
+    "client_timeout_ms": 10000
+  },
+  "logging": {
+    "level": "info"
+  }
+}

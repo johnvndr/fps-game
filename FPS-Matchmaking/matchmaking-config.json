@@ -1,0 +1,26 @@
+{
+  "matchmaking": {
+    "max_ping_ms": 50,
+    "lobby_size": 12,
+    "queue_timeout_seconds": 120,
+    "ping_test_timeout_ms": 5000,
+    "min_players_to_start": 8,
+    "regions": [
+      "us-east-1",
+      "us-west-2",
+      "eu-west-1",
+      "ap-southeast-1"
+    ]
+  },
+  "aws": {
+    "dynamodb_table": "fps-matchmaking",
+    "region": "us-east-1"
+  },
+  "redis": {
+    "url": "redis://fps-matchmaking-cache.abc123.cache.amazonaws.com:6379",
+    "connection_timeout_ms": 5000
+  },
+  "logging": {
+    "level": "info"
+  }
+}

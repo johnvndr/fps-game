@@ -1,0 +1,216 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'FPS Authentication Service - JWT + DynamoDB'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+  
+  JWTSecret:
+    Type: String
+    NoEcho: true
+    Description: JWT secret key for token signing
+    MinLength: 32
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Environment:
+      Variables:
+        AUTH_AWS_REGION: !Ref AWS::Region
+        AUTH_TABLE_NAME: !Sub "fps-game-data-${Environment}"
+        AUTH_JWT_SECRET: !Ref JWTSecret
+        AUTH_LOG_LEVEL: info
+
+Resources:
+  # Lambda Functions
+  RegisterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-auth/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: register
+      Events:
+        RegisterApi:
+          Type: Api
+          Properties:
+            Path: /auth/register
+            Method: post
+            RestApiId: !Ref AuthApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "fps-game-data-${Environment}"
+
+  LoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-auth/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: login
+      Events:
+        LoginApi:
+          Type: Api
+          Properties:
+            Path: /auth/login
+            Method: post
+            RestApiId: !Ref AuthApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Sub "fps-game-data-${Environment}"
+
+  RefreshFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-auth/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: refresh
+      Events:
+        RefreshApi:
+          Type: Api
+          Properties:
+            Path: /auth/refresh
+            Method: post
+            RestApiId: !Ref AuthApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Sub "fps-game-data-${Environment}"
+
+  ValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-auth/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: validate
+      Events:
+        ValidateApi:
+          Type: Api
+          Properties:
+            Path: /auth/validate
+            Method: post
+            RestApiId: !Ref AuthApi
+
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-auth/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: health
+      Events:
+        HealthApi:
+          Type: Api
+          Properties:
+            Path: /auth/health
+            Method: get
+            RestApiId: !Ref AuthApi
+
+  # API Gateway
+  AuthApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+        AllowOrigin: "'*'"
+      Auth:
+        DefaultAuthorizer: NONE
+        AddDefaultAuthorizerToCorsPreflight: false
+
+  # CloudWatch Alarms
+  LoginFailureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "FPS-Auth-LoginFailures-${Environment}"
+      AlarmDescription: "High number of login failures"
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref LoginFunction
+
+  # WAF for API Protection
+  WebACL:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Sub "FPS-Auth-WAF-${Environment}"
+      Scope: REGIONAL
+      DefaultAction:
+        Allow: {}
+      Rules:
+        - Name: RateLimitRule
+          Priority: 1
+          Statement:
+            RateBasedStatement:
+              Limit: 1000
+              AggregateKeyType: IP
+          Action:
+            Block: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: RateLimitRule
+        - Name: AWSManagedRulesCommonRuleSet
+          Priority: 2
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: CommonRuleSetMetric
+
+  # Associate WAF with API Gateway
+  WebACLAssociation:
+    Type: AWS::WAFv2::WebACLAssociation
+    Properties:
+      ResourceArn: !Sub "arn:aws:apigateway:${AWS::Region}::/restapis/${AuthApi}/stages/${Environment}"
+      WebACLArn: !GetAtt WebACL.Arn
+
+  # Secrets Manager for JWT Secret
+  JWTSecretStore:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "fps-auth-jwt-secret-${Environment}"
+      Description: "JWT secret for FPS authentication service"
+      SecretString: !Ref JWTSecret
+
+Outputs:
+  ApiEndpoint:
+    Description: API Gateway endpoint URL for authentication
+    Value: !Sub "https://${AuthApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiEndpoint"
+
+  RegisterEndpoint:
+    Description: User registration endpoint
+    Value: !Sub "https://${AuthApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}/auth/register"
+
+  LoginEndpoint:
+    Description: User login endpoint
+    Value: !Sub "https://${AuthApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}/auth/login"
+
+  ValidateEndpoint:
+    Description: Token validation endpoint
+    Value: !Sub "https://${AuthApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}/auth/validate"

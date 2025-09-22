@@ -1,0 +1,24 @@
+{
+  "jwt": {
+    "secret": "your-super-secret-jwt-key-change-in-production-256-bits",
+    "access_token_expiry_hours": 1,
+    "refresh_token_expiry_days": 30,
+    "issuer": "fps-game"
+  },
+  "password": {
+    "min_length": 8,
+    "bcrypt_cost": 12,
+    "require_special_chars": true
+  },
+  "aws": {
+    "region": "us-east-1",
+    "table_name": "fps-game-data"
+  },
+  "logging": {
+    "level": "info"
+  },
+  "rate_limiting": {
+    "login_attempts_per_hour": 10,
+    "registration_attempts_per_hour": 5
+  }
+}

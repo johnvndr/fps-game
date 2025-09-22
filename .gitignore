@@ -1,0 +1,46 @@
+# Rust
+target/
+Cargo.lock
+*.pdb
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.yarn-integrity
+
+# CDK
+cdk.out/
+*.js
+*.d.ts
+
+# AWS
+.aws/
+*.pem
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Unreal Engine
+FPS-Client/Binaries/
+FPS-Client/Intermediate/
+FPS-Client/DerivedDataCache/
+FPS-Client/Saved/
+FPS-Client/.vs/
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env.local
+.env.production

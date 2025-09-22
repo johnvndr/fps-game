@@ -1,0 +1,295 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 'FPS Game Database Service - DynamoDB + Lambda'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Environment:
+      Variables:
+        DB_AWS_REGION: !Ref AWS::Region
+        DB_TABLE_NAME: !Sub "fps-game-data-${Environment}"
+        DB_LOG_LEVEL: info
+
+Resources:
+  # DynamoDB Table
+  GameDataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "fps-game-data-${Environment}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+
+  # Lambda Functions
+  CreatePlayerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: create_player
+      Events:
+        CreatePlayerApi:
+          Type: Api
+          Properties:
+            Path: /players
+            Method: post
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameDataTable
+
+  GetPlayerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: get_player
+      Events:
+        GetPlayerApi:
+          Type: Api
+          Properties:
+            Path: /players/{player_id}
+            Method: get
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref GameDataTable
+
+  SaveMatchFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: save_match
+      Events:
+        SaveMatchApi:
+          Type: Api
+          Properties:
+            Path: /matches
+            Method: post
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameDataTable
+
+  GetPlayerStatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: get_player_stats
+      Events:
+        GetStatsApi:
+          Type: Api
+          Properties:
+            Path: /players/{player_id}/stats
+            Method: get
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref GameDataTable
+
+  UpdatePlayerStatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: update_player_stats
+      Events:
+        UpdateStatsApi:
+          Type: Api
+          Properties:
+            Path: /players/stats
+            Method: put
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameDataTable
+
+  GetLeaderboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: get_leaderboard
+      Events:
+        LeaderboardApi:
+          Type: Api
+          Properties:
+            Path: /leaderboard
+            Method: get
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref GameDataTable
+
+  SaveLoadoutFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: save_loadout
+      Events:
+        SaveLoadoutApi:
+          Type: Api
+          Properties:
+            Path: /loadouts
+            Method: post
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameDataTable
+
+  GetPlayerLoadoutsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: get_player_loadouts
+      Events:
+        GetLoadoutsApi:
+          Type: Api
+          Properties:
+            Path: /players/{player_id}/loadouts
+            Method: get
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref GameDataTable
+
+  GetMatchHistoryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: target/lambda/fps-database/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          HANDLER_TYPE: get_match_history
+      Events:
+        MatchHistoryApi:
+          Type: Api
+          Properties:
+            Path: /players/{player_id}/matches
+            Method: get
+            RestApiId: !Ref DatabaseApi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref GameDataTable
+
+  # API Gateway
+  DatabaseApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+        AllowOrigin: "'*'"
+
+  # CloudWatch Dashboard
+  DatabaseDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "FPS-Database-${Environment}"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "properties": {
+                "metrics": [
+                  ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${GameDataTable}"],
+                  [".", "ConsumedWriteCapacityUnits", ".", "."]
+                ],
+                "period": 300,
+                "stat": "Sum",
+                "region": "${AWS::Region}",
+                "title": "DynamoDB Capacity"
+              }
+            },
+            {
+              "type": "metric",
+              "properties": {
+                "metrics": [
+                  ["AWS/Lambda", "Duration", "FunctionName", "${CreatePlayerFunction}"],
+                  [".", ".", ".", "${GetPlayerFunction}"],
+                  [".", ".", ".", "${SaveMatchFunction}"]
+                ],
+                "period": 300,
+                "stat": "Average",
+                "region": "${AWS::Region}",
+                "title": "Lambda Duration"
+              }
+            }
+          ]
+        }
+
+Outputs:
+  ApiEndpoint:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${DatabaseApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiEndpoint"
+
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref GameDataTable
+    Export:
+      Name: !Sub "${AWS::StackName}-TableName"
+
+  TableArn:
+    Description: DynamoDB table ARN
+    Value: !GetAtt GameDataTable.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-TableArn"
